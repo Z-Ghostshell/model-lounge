@@ -1,0 +1,14 @@
+name: Bug
+description: Something in Model Lounge does not work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How to reproduce
+    validations:
+      required: true

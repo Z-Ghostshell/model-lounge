@@ -1,0 +1,37 @@
+name: weather_temp_lgbm
+description: Train a small LightGBM model on the Data Concierge weather signal (temp_max_c).
+nodes:
+  - id: export
+    type: source.dc_feature_export
+    params:
+      signal_slug: weather
+      limit: 5000
+  - id: frame
+    type: transform.signal_frame
+    params:
+      columns:
+        - temp_min_c
+        - precip_mm
+        - temp_max_c
+      target_column: temp_max_c
+  - id: train
+    type: train.lightgbm_local
+    params:
+      target_column: temp_max_c
+      target_space: level
+      feature_columns:
+        - temp_min_c
+        - precip_mm
+      cv_strategy: kfold
+      n_estimators: 50
+      quantiles:
+        - 0.5
+  - id: register
+    type: sink.artifact_register
+edges:
+  - from: export
+    to: frame
+  - from: frame
+    to: train
+  - from: train
+    to: register

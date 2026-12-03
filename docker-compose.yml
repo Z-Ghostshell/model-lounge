@@ -1,0 +1,112 @@
+name: model-lounge
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: model_lounge
+    ports:
+      - "5438:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d model_lounge"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  db-migrate:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/model_lounge
+    command: ["database", "upgrade"]
+    restart: "no"
+
+  api:
+    build: .
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+    ports:
+      - "8031:8031"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/model_lounge
+      DATA_CONCIERGE_BASE_URL: ${DATA_CONCIERGE_BASE_URL:-http://host.docker.internal:8030}
+      EXPERIMENTS_CONFIG_DIR: /app/examples/experiments
+      AUTO_LOAD_EXPERIMENTS: "true"
+      ARTIFACT_LOCAL_ROOT: /var/lib/model-lounge/artifacts
+    volumes:
+      - ./examples:/app/examples:ro
+      - artifacts:/var/lib/model-lounge/artifacts
+
+  poller:
+    build: .
+    depends_on:
+      api:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/model_lounge
+      ARTIFACT_LOCAL_ROOT: /var/lib/model-lounge/artifacts
+    volumes:
+      - artifacts:/var/lib/model-lounge/artifacts
+    command: ["poller", "start"]
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      - api
+    ports:
+      - "3042:80"
+
+  dc-postgres:
+    profiles: ["dc"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: data_concierge
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d data_concierge"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  dc-migrate:
+    profiles: ["dc"]
+    build:
+      context: ${DATA_CONCIERGE_DIR:-../data-concierge}
+    depends_on:
+      dc-postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@dc-postgres:5432/data_concierge
+    command: ["database", "upgrade"]
+    restart: "no"
+
+  dc-api:
+    profiles: ["dc"]
+    build:
+      context: ${DATA_CONCIERGE_DIR:-../data-concierge}
+    depends_on:
+      dc-migrate:
+        condition: service_completed_successfully
+    ports:
+      - "8030:8030"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@dc-postgres:5432/data_concierge
+      SIGNAL_STORE_DATABASE_URL: postgresql://postgres:postgres@dc-postgres:5432/data_concierge
+      PIPELINES_CONFIG_DIR: /app/examples/pipelines
+      AUTO_LOAD_PIPELINES: "true"
+
+volumes:
+  postgres-data:
+  artifacts:

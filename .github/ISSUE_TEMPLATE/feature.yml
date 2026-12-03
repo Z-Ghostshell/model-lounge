@@ -1,0 +1,9 @@
+name: Feature
+description: A change you want in the snapshot.
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What should change
+    validations:
+      required: true

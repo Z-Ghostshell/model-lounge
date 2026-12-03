@@ -1,0 +1,13 @@
+title = "model-lounge"
+
+[allowlist]
+description = "placeholders and test fixtures"
+paths = [
+  '''\.env\.example$''',
+  '''tests/.*''',
+]
+regexes = [
+  '''(?i)changeme''',
+  '''(?i)example\.com''',
+  '''(?i)your-.*-key''',
+]
